@@ -3,6 +3,8 @@
 Webová aplikace pro iPhone, která se učí, jak rychle se doma co spotřebuje, a sama
 dá položku na seznam, když má brzy dojít. Bez přihlášení, data se ukládají v iPhonu.
 
+Aplikace je česky i anglicky (*Shopping list that learns how fast you use things up, in Czech and English*). Jazyk se napoprvé vybere podle jazyka iPhonu a přepíná se v Nastavení.
+
 ## Instalace na iPhone
 1. Otevři adresu aplikace v **Safari**.
 2. **Sdílet → Přidat na plochu.**
