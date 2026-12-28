@@ -11,7 +11,8 @@ dá položku na seznam, když má brzy dojít. Bez přihlášení, data se uklá
 ## Používání
 - **Seznam**: co koupit. Kolečkem odškrtneš nákup a zadáš množství.
 - **Zásoby**: odhad u každé položky, tlačítka *Koupeno* a *Došlo*. Klepnutím na položku je detail s historií.
-- **Nastavení**: kolik dní předem dávat položky na seznam, záloha (zkopírovat a vložit jako text), ukázková data.
+- **Kategorie**: seznam i zásoby jsou rozdělené podle sekcí v pořadí, jak jdou v obchodě. Nová položka se zařadí sama podle názvu, změnit jde v detailu položky.
+- **Nastavení**: kategorie (přidat, přejmenovat, seřadit šipkami, smazat), kolik dní předem dávat položky na seznam, záloha (zkopírovat a vložit jako text), ukázková data.
 
 ## Jak funguje odhad
 Z historie se spočítá, kolik dní vydrží jedna jednotka: buď z doby od nákupu do „Došlo“,
