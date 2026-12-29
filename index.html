@@ -86,6 +86,9 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .seg{display:flex;background:var(--soft);border-radius:12px;padding:4px;gap:4px}
 .seg button{flex:1;border:0;border-radius:9px;background:none;color:var(--muted);font-weight:700;min-height:42px}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.15)}
+dialog label.chk{display:flex;gap:12px;align-items:flex-start;margin:14px 0 2px;padding:12px;border-radius:12px;background:var(--soft);color:var(--ink);font-size:15px;cursor:pointer}
+.chk input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--acc)}
+.chk small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -202,7 +205,8 @@ const T = {
     pill: { out: 'Došlo', due: 'Dochází', soon: 'Brzy', ok: 'OK', manual: 'Ručně' },
     stock: 'Zásoby', noItems: 'Zatím žádné položky.', bought: 'Koupeno', ranOut: 'Došlo',
     dOut: r => `Došlo ${r}`, dDue: r => `Podle odhadu už mělo dojít (${r})`, dSoon: r => `Dojde ${r}`,
-    dOk: (d, r) => `Vydrží asi do ${d} (${r})`, dBought: r => `Koupeno ${r}, odhad po dalším nákupu`, dNone: 'Zatím bez historie',
+    dOk: (d, r) => `Vydrží asi do ${d} (${r})`, dBought: r => `Koupeno ${r}, odhad po dalším nákupu`, dNone: 'Zatím bez historie', noFc: 'Bez předpovědi', dNoFc: r => `Bez předpovědi · koupeno ${r}`,
+    noFcHelp: 'Pro věci, které kupuješ jen občas. Na seznam se dostanou jen ručně a nepočítá se pro ně odhad.',
     today: 'dnes', tomorrow: 'zítra', yesterday: 'včera',
     inDays: x => `za ${x} ${plCs(x, 'den', 'dny', 'dní')}`, daysAgo: x => `před ${x} ${plCs(x, 'dnem', 'dny', 'dny')}`,
     days: x => `${x} ${plCs(x, 'den', 'dny', 'dní')}`,
@@ -218,7 +222,7 @@ const T = {
     copy: 'Kopírovat zálohu', paste: 'Vložit zálohu', otherH: 'Ostatní',
     demoP: 'Ukázková data simulují 4 měsíce nákupů, ať je vidět, jak odhad funguje.', demo: 'Načíst ukázková data', wipe: 'Smazat vše',
     howH: 'Jak to funguje',
-    howP: 'Při nákupu odškrtni kolečko (nebo „Koupeno“ v Zásobách) a zadej množství. Když něco dojde, klepni na „Došlo“. Aplikace z historie spočítá, kolik dní vydrží jeden kus, novější záznamy váží víc. Když „Došlo“ nezapisuješ, použije interval mezi nákupy. První odhad dá po druhém nákupu, přesnější bude zhruba po 4–5.',
+    howP: 'Při nákupu odškrtni kolečko (nebo „Koupeno“ v Zásobách) a zadej množství. Když něco dojde, klepni na „Došlo“. Aplikace z historie spočítá, kolik dní vydrží jeden kus, novější záznamy váží víc. Když „Došlo“ nezapisuješ, použije interval mezi nákupy. První odhad dá po druhém nákupu, přesnější bude zhruba po 4–5. Věci, které kupuješ jen občas, si v detailu přepni na „Bez předpovědi“.',
     cancel: 'Zrušit', save: 'Uložit', del: 'Smazat', qty: 'Množství', date: 'Datum', whenOut: 'Kdy došlo',
     boughtT: n => `Koupeno: ${n}`, outT: n => `Došlo: ${n}`,
     lasts: u => `1 ${u || 'kus'} vydrží průměrně`, conf: { low: 'nízká', mid: 'střední', high: 'vysoká' },
@@ -248,7 +252,8 @@ const T = {
     pill: { out: 'Out', due: 'Running out', soon: 'Soon', ok: 'OK', manual: 'Manual' },
     stock: 'Pantry', noItems: 'No items yet.', bought: 'Bought', ranOut: 'Ran out',
     dOut: r => `Ran out ${r}`, dDue: r => `Should have run out by now (${r})`, dSoon: r => `Runs out ${r}`,
-    dOk: (d, r) => `Should last until ${d} (${r})`, dBought: r => `Bought ${r}, estimate after the next purchase`, dNone: 'No history yet',
+    dOk: (d, r) => `Should last until ${d} (${r})`, dBought: r => `Bought ${r}, estimate after the next purchase`, dNone: 'No history yet', noFc: 'No forecast', dNoFc: r => `No forecast · bought ${r}`,
+    noFcHelp: 'For things you buy only now and then. They go on the list only when you add them, and no estimate is calculated.',
     today: 'today', tomorrow: 'tomorrow', yesterday: 'yesterday',
     inDays: x => `in ${x} days`, daysAgo: x => `${x} days ago`, days: x => `${x} ${plEn(x, 'day', 'days')}`,
     catsH: 'Categories in store order',
@@ -263,7 +268,7 @@ const T = {
     copy: 'Copy backup', paste: 'Paste backup', otherH: 'Other',
     demoP: 'Sample data simulates 4 months of shopping so you can see how the forecast works.', demo: 'Load sample data', wipe: 'Delete everything',
     howH: 'How it works',
-    howP: 'When you shop, tick the circle (or tap “Bought” in Pantry) and enter the quantity. When something runs out, tap “Ran out”. From your history the app works out how many days one unit lasts, giving recent records more weight. If you don’t log “Ran out”, it uses the time between purchases. The first estimate appears after the second purchase and gets more accurate after about 4–5.',
+    howP: 'When you shop, tick the circle (or tap “Bought” in Pantry) and enter the quantity. When something runs out, tap “Ran out”. From your history the app works out how many days one unit lasts, giving recent records more weight. If you don’t log “Ran out”, it uses the time between purchases. The first estimate appears after the second purchase and gets more accurate after about 4–5. For things you buy only now and then, switch on “No forecast” in the item’s details.',
     cancel: 'Cancel', save: 'Save', del: 'Delete', qty: 'Quantity', date: 'Date', whenOut: 'When it ran out',
     boughtT: n => `Bought: ${n}`, outT: n => `Ran out: ${n}`,
     lasts: u => `1 ${u || 'unit'} lasts on average`, conf: { low: 'low', mid: 'medium', high: 'high' },
@@ -299,7 +304,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const clone = o => o ? JSON.parse(JSON.stringify(o)) : null;
 const byId = id => items.find(i => i.id === id);
 const byName = n => items.find(i => (i.name || '').toLowerCase() === n.trim().toLowerCase());
-const pred = it => predict(it.events, settings.horizon);
+function pred(it) {
+  if (!it.noFc) return predict(it.events, settings.horizon);
+  const b = sortEv(it.events || []).filter(e => e.type === 'buy').pop();
+  return { status: 'nofc', samples: 0, lastBuy: b && b.date };
+}
 const lastQty = it => { const b = (it.events || []).filter(e => e.type === 'buy').pop(); return b ? b.qty : 1; };
 
 // ---- Kategorie (pořadí = pořadí sekcí v obchodě) ----
@@ -410,6 +419,7 @@ function describe(p) {
     case 'due': return t.dDue(rel(p.runOut));
     case 'soon': return t.dSoon(rel(p.runOut)) + (p.pm ? ` ± ${p.pm} d` : '');
     case 'ok': return t.dOk(fmt(p.runOut), rel(p.runOut));
+    case 'nofc': return p.lastBuy ? t.dNoFc(rel(p.lastBuy)) : t.noFc;
     default: return p.lastBuy ? t.dBought(rel(p.lastBuy)) : t.dNone;
   }
 }
@@ -466,7 +476,7 @@ function rStock() {
     return `<div class="row">
       <div class="main" data-det="${esc(it.id)}"><div class="name">${esc(it.name)}</div><div class="sub">${esc(describe(p))}</div>
         ${f !== undefined ? `<div class="bar ${p.status}"><i style="width:${Math.round(f * 100)}%"></i></div>` : ''}</div>
-      <div class="acts"><button class="btn ghost sm" data-buy="${esc(it.id)}">${esc(t.bought)}</button><button class="btn danger sm" data-out="${esc(it.id)}">${esc(t.ranOut)}</button></div>
+      <div class="acts"><button class="btn ghost sm" data-buy="${esc(it.id)}">${esc(t.bought)}</button>${p.status === 'nofc' ? '' : `<button class="btn danger sm" data-out="${esc(it.id)}">${esc(t.ranOut)}</button>`}</div>
     </div>`;
   }) : `<div class="card"><p class="empty">${esc(t.noItems)}</p></div>`);
 }
@@ -543,7 +553,7 @@ function detDlg(id) {
   const ev = [...(it.events || [])].sort((a, b) => a.date !== b.date ? (a.date < b.date ? 1 : -1) : (b.ts || 0) - (a.ts || 0));
   const s = (v, l) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
   open(`<h3>${esc(it.name)}</h3><div class="sub">${esc(describe(p))}</div>
-    <div class="stats">
+    <div class="stats"${it.noFc ? ' hidden' : ''}>
       ${s(p.dpu ? fmtDays(p.dpu) : '–', t.lasts(it.unit))}
       ${s(p.conf ? t.conf[p.conf] : '–', t.confL(p.samples))}
       ${s(p.runOut ? fmt(p.runOut) : '–', t.runOutL)}
@@ -552,6 +562,7 @@ function detDlg(id) {
     <label for="nm">${esc(t.name)}</label><input id="nm" name="nm" value="${esc(it.name)}">
     <label for="ct">${esc(t.cat)}</label><select id="ct" name="ct">${[...catsList(), none()].map(c =>
       `<option value="${esc(c.id)}"${c.id === catOf(it) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+    <label class="chk"><input type="checkbox" id="nf" name="nf"${it.noFc ? ' checked' : ''}><span>${esc(t.noFc)}<small>${esc(t.noFcHelp)}</small></span></label>
     <label for="un">${esc(t.unit)}</label><input id="un" name="un" value="${esc(it.unit || '')}" placeholder="${esc(t.unitPh)}">
     <label>${esc(t.hist)}</label>
     <div class="hist">${ev.length ? ev.map(e => `<div class="row"><div class="main">${fmt(e.date)}: ${e.type === 'buy'
@@ -564,7 +575,7 @@ function detDlg(id) {
       if (a === 'delete') { change(t.tDeleted(it.name), id, () => null); return; }
       const name = f.nm.value.trim(), clash = name && byName(name);
       if (!name || (clash && clash.id !== id)) { f.nm.setCustomValidity(t.badName); f.nm.reportValidity(); return false; }
-      const c = clone(it); c.name = name; c.unit = f.un.value.trim(); c.cat = f.ct.value; if (a === 'toggle') c.onList = !c.onList;
+      const c = clone(it); c.name = name; c.unit = f.un.value.trim(); c.cat = f.ct.value; if (f.nf.checked) c.noFc = true; else delete c.noFc; if (a === 'toggle') c.onList = !c.onList;
       put(c);
     });
   dlg.querySelector('#nm').addEventListener('input', e => e.target.setCustomValidity(''));
@@ -587,7 +598,7 @@ function importDlg() {
       if (T[st.lang]) settings.lang = st.lang;
       if (Array.isArray(st.cats)) settings.cats = st.cats.filter(c => c && c.id && c.name).map(c => ({ id: String(c.id), name: String(c.name) }));
       saveSettings();
-      replaceAll(s.items.map(i => ({ id: uid(), name: String(i.name || '?'), unit: String(i.unit || ''), onList: !!i.onList, ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
+      replaceAll(s.items.map(i => ({ id: uid(), name: String(i.name || '?'), unit: String(i.unit || ''), onList: !!i.onList, ...(i.noFc ? { noFc: true } : {}), ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
         events: (i.events || []).filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date) && (e.type === 'buy' || e.type === 'empty'))
           .map((e, k) => e.type === 'buy' ? { type: 'buy', date: e.date, qty: Number(e.qty) || 1, ts: Number(e.ts) || k } : { type: 'empty', date: e.date, ts: Number(e.ts) || k }) })));
     });
