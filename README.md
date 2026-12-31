@@ -19,7 +19,7 @@ Aplikace je česky i anglicky (*Shopping list that learns how fast you use thing
 
 ## Jak funguje odhad
 Z historie se spočítá, kolik dní vydrží jedna jednotka: buď z doby od nákupu do „Došlo“,
-nebo, když se „Došlo“ nezapisuje, z intervalu mezi nákupy. Novější záznamy váží víc,
+nebo z intervalu mezi nákupy. „Došlo“ zapisovat nemusíš, nový nákup se bere tak, že předchozí zásoba došla. Obojí jde kombinovat. Novější záznamy váží víc,
 od 4 záznamů se ignorují výkyvy. Z poslední koupené zásoby pak vyjde datum, kdy dojde,
 s rozptylem ± dní a spolehlivostí. První odhad je po druhém nákupu.
 

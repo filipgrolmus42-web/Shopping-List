@@ -130,22 +130,25 @@ const dateOf = n => new Date(n * DAY).toISOString().slice(0, 10);
 const today = () => { const n = new Date(); return dateOf(Math.round(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) / DAY)); };
 const sortEv = ev => [...ev].sort((a, b) => a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.ts || 0) - (b.ts || 0));
 
+// Zásoba začíná nákupem a končí buď zapsaným „Došlo“, nebo dalším nákupem
+// (bez „Došlo“ se bere, že předchozí zásoba došla v den nového nákupu).
+// Dva nákupy v jeden den se sečtou. Vrací vzorky a současnou zásobu.
 function samplesOf(sorted) {
-  const usesEmpty = sorted.some(e => e.type === 'empty'), out = [];
-  if (usesEmpty) {
-    let start = null, qty = 0;
-    for (const e of sorted) {
-      if (e.type === 'buy') { if (start === null) start = dayNum(e.date); qty += e.qty || 1; }
-      else if (start !== null) { out.push(Math.max(dayNum(e.date) - start, 0.5) / qty); start = null; qty = 0; }
-    }
-  } else {
-    const b = sorted.filter(e => e.type === 'buy');
-    for (let i = 1; i < b.length; i++) {
-      const dur = dayNum(b[i].date) - dayNum(b[i - 1].date);
-      if (dur > 0) out.push(dur / (b[i - 1].qty || 1));
+  const out = [];
+  let cur = null, nEmpty = 0, nBuy = 0; // cur = {start, qty} otevřené zásoby
+  for (const e of sorted) {
+    const d = dayNum(e.date);
+    if (e.type === 'buy') {
+      if (cur && d === cur.start) { cur.qty += e.qty || 1; continue; }
+      if (cur) { out.push((d - cur.start) / cur.qty); nBuy++; }
+      cur = { start: d, qty: e.qty || 1 };
+    } else if (cur) {
+      out.push(Math.max(d - cur.start, 0.5) / cur.qty); nEmpty++;
+      cur = null;
     }
   }
-  return { xs: out, mode: usesEmpty ? 'empty' : 'interval' };
+  const mode = nEmpty && nBuy ? 'mixed' : nEmpty ? 'empty' : 'interval';
+  return { xs: out, mode, cur };
 }
 function stats(xs) {
   if (xs.length >= 4) {
@@ -166,7 +169,7 @@ function predict(events, horizon) {
   if (!sorted.length) return r;
   const lastBuy = [...sorted].reverse().find(e => e.type === 'buy');
   r.lastBuy = lastBuy && lastBuy.date;
-  const { xs, mode } = samplesOf(sorted);
+  const { xs, mode, cur } = samplesOf(sorted);
   r.mode = mode; r.samples = xs.length;
   let st = null;
   if (xs.length) {
@@ -177,18 +180,15 @@ function predict(events, horizon) {
   const last = sorted[sorted.length - 1];
   if (last.type === 'empty') { r.status = 'out'; r.outSince = last.date; return r; }
   if (!st) return r;
-  let start, qty;
-  if (mode === 'empty') {
-    const i = sorted.map(e => e.type).lastIndexOf('empty');
-    const b = sorted.slice(i + 1).filter(e => e.type === 'buy');
-    start = dayNum(b[0].date); qty = b.reduce((s, e) => s + (e.qty || 1), 0);
-  } else { start = dayNum(lastBuy.date); qty = lastBuy.qty || 1; }
+  const { start, qty } = cur;
   const runOut = start + qty * st.mean, t = dayNum(today());
   r.runOut = dateOf(Math.round(runOut));
   r.daysLeft = Math.round(runOut - t);
   r.pm = Math.round(qty * st.std);
   r.frac = Math.max(0, Math.min(1, (runOut - t) / (qty * st.mean)));
   r.status = r.daysLeft <= 0 ? 'due' : r.daysLeft <= horizon ? 'soon' : 'ok';
+  // co bylo koupeno dnes, dnes znovu na seznam nenaskočí
+  if (r.status === 'soon' && dayNum(lastBuy.date) === t) r.status = 'ok';
   return r;
 }
 
@@ -222,12 +222,12 @@ const T = {
     copy: 'Kopírovat zálohu', paste: 'Vložit zálohu', otherH: 'Ostatní',
     demoP: 'Ukázková data simulují 4 měsíce nákupů, ať je vidět, jak odhad funguje.', demo: 'Načíst ukázková data', wipe: 'Smazat vše',
     howH: 'Jak to funguje',
-    howP: 'Při nákupu odškrtni kolečko (nebo „Koupeno“ v Zásobách) a zadej množství. Když něco dojde, klepni na „Došlo“. Aplikace z historie spočítá, kolik dní vydrží jeden kus, novější záznamy váží víc. Když „Došlo“ nezapisuješ, použije interval mezi nákupy. První odhad dá po druhém nákupu, přesnější bude zhruba po 4–5. Věci, které kupuješ jen občas, si v detailu přepni na „Bez předpovědi“.',
+    howP: 'Při nákupu odškrtni kolečko (nebo „Koupeno“ v Zásobách) a zadej množství. Když něco dojde, klepni na „Došlo“. Aplikace z historie spočítá, kolik dní vydrží jeden kus, novější záznamy váží víc. „Došlo“ zapisovat nemusíš: nový nákup znamená, že předchozí zásoba došla. První odhad dá po druhém nákupu, přesnější bude zhruba po 4–5. Věci, které kupuješ jen občas, si v detailu přepni na „Bez předpovědi“.',
     cancel: 'Zrušit', save: 'Uložit', del: 'Smazat', qty: 'Množství', date: 'Datum', whenOut: 'Kdy došlo',
     boughtT: n => `Koupeno: ${n}`, outT: n => `Došlo: ${n}`,
     lasts: u => `1 ${u || 'kus'} vydrží průměrně`, conf: { low: 'nízká', mid: 'střední', high: 'vysoká' },
     confL: n => `spolehlivost (${n} ${plCs(n, 'vzorek', 'vzorky', 'vzorků')})`, runOutL: 'odhad, kdy dojde', srcL: 'zdroj odhadu',
-    src: { interval: 'mezi nákupy', empty: 'z „Došlo“' },
+    src: { interval: 'mezi nákupy', empty: 'z „Došlo“', mixed: 'nákupy i „Došlo“' },
     name: 'Název', cat: 'Kategorie', unit: 'Jednotka (nepovinné)', unitPh: 'ks, l, balení…', hist: 'Historie',
     hBuy: q => `koupeno ${q}`, hOut: 'došlo', noRec: 'Žádné záznamy', delRec: 'Smazat záznam', badName: 'Prázdný nebo duplicitní název',
     pasteL: 'Vlož text zálohy', replaceNote: 'Současná data se nahradí.', replaceData: 'Nahradit data', badBackup: 'Tohle nevypadá jako záloha',
@@ -268,12 +268,12 @@ const T = {
     copy: 'Copy backup', paste: 'Paste backup', otherH: 'Other',
     demoP: 'Sample data simulates 4 months of shopping so you can see how the forecast works.', demo: 'Load sample data', wipe: 'Delete everything',
     howH: 'How it works',
-    howP: 'When you shop, tick the circle (or tap “Bought” in Pantry) and enter the quantity. When something runs out, tap “Ran out”. From your history the app works out how many days one unit lasts, giving recent records more weight. If you don’t log “Ran out”, it uses the time between purchases. The first estimate appears after the second purchase and gets more accurate after about 4–5. For things you buy only now and then, switch on “No forecast” in the item’s details.',
+    howP: 'When you shop, tick the circle (or tap “Bought” in Pantry) and enter the quantity. When something runs out, tap “Ran out”. From your history the app works out how many days one unit lasts, giving recent records more weight. You don’t have to log “Ran out”: a new purchase means the previous supply ran out. The first estimate appears after the second purchase and gets more accurate after about 4–5. For things you buy only now and then, switch on “No forecast” in the item’s details.',
     cancel: 'Cancel', save: 'Save', del: 'Delete', qty: 'Quantity', date: 'Date', whenOut: 'When it ran out',
     boughtT: n => `Bought: ${n}`, outT: n => `Ran out: ${n}`,
     lasts: u => `1 ${u || 'unit'} lasts on average`, conf: { low: 'low', mid: 'medium', high: 'high' },
     confL: n => `confidence (${n} ${plEn(n, 'sample', 'samples')})`, runOutL: 'expected to run out', srcL: 'based on',
-    src: { interval: 'time between buys', empty: '“Ran out” records' },
+    src: { interval: 'time between buys', empty: '“Ran out” records', mixed: 'buys and “Ran out”' },
     name: 'Name', cat: 'Category', unit: 'Unit (optional)', unitPh: 'pcs, l, pack…', hist: 'History',
     hBuy: q => `bought ${q}`, hOut: 'ran out', noRec: 'No records', delRec: 'Delete record', badName: 'The name is empty or already used',
     pasteL: 'Paste the backup text', replaceNote: 'Your current data will be replaced.', replaceData: 'Replace data', badBackup: 'This doesn’t look like a backup',
