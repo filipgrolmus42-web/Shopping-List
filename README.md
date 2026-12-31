@@ -12,6 +12,7 @@ Aplikace je česky i anglicky (*Shopping list that learns how fast you use thing
 
 ## Používání
 - **Seznam**: co koupit. Kolečkem odškrtneš nákup a zadáš množství.
+- **Recepty**: nahoře napiš název receptu a přidej suroviny (volitelně s množstvím). Tlačítko *Na seznam* přidá suroviny na nákupní seznam; co podle odhadu doma máš, je předem odškrtnuté. Nové suroviny se ukládají jako „Bez předpovědi“.
 - **Zásoby**: odhad u každé položky, tlačítka *Koupeno* a *Došlo*. Klepnutím na položku je detail s historií.
 - **Bez předpovědi**: pro věci, které kupuješ jen občas (baterie, svíčky…). V detailu položky zaškrtni „Bez předpovědi“: na seznam se pak dostane jen ručně a nepočítá se pro ni odhad.
 - **Kategorie**: seznam i zásoby jsou rozdělené podle sekcí v pořadí, jak jdou v obchodě. Nová položka se zařadí sama podle názvu, změnit jde v detailu položky.

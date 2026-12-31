@@ -53,7 +53,7 @@ h2{font-size:14px;color:var(--muted);margin:22px 4px 8px;font-weight:700}
 .check:active{background:var(--accSoft);border-color:var(--acc)}
 .pill{font-size:13px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;flex:none}
 .out,.due{background:var(--outSoft);color:var(--out)}.soon{background:var(--soonSoft);color:var(--soon)}
-.ok{background:var(--accSoft);color:var(--acc)}.manual{background:var(--soft);color:var(--muted)}
+.ok{background:var(--accSoft);color:var(--acc)}.manual,.recipe{background:var(--soft);color:var(--muted)}
 .bar{height:5px;background:var(--soft);border-radius:3px;margin-top:7px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc)}
 .bar.soon i{background:var(--soon)}.bar.due i,.bar.out i{background:var(--out)}
@@ -89,6 +89,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 dialog label.chk{display:flex;gap:12px;align-items:flex-start;margin:14px 0 2px;padding:12px;border-radius:12px;background:var(--soft);color:var(--ink);font-size:15px;cursor:pointer}
 .chk input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--acc)}
 .chk small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.btn:disabled{opacity:.4;cursor:default}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -105,12 +106,14 @@ dialog label.chk{display:flex;gap:12px;align-items:flex-start;margin:14px 0 2px;
 
 <main>
   <section id="v-list"><p class="empty">Načítám… / Loading…</p></section>
+  <section id="v-rec" hidden></section>
   <section id="v-stock" hidden></section>
   <section id="v-set" hidden></section>
 </main>
 
 <nav>
   <button data-v="list" aria-current="page">Seznam</button>
+  <button data-v="rec">Recepty</button>
   <button data-v="stock">Zásoby</button>
   <button data-v="set">Nastavení</button>
 </nav>
@@ -198,11 +201,21 @@ const plEn = (n, a, b) => n === 1 ? a : b;
 const T = {
   cs: {
     title: 'Nákupní seznam', short: 'Nákupy', add: 'Přidat', phList: 'Přidat na seznam…', phStock: 'Nová položka do zásob…', itemName: 'Název položky',
-    nav: ['Seznam', 'Zásoby', 'Nastavení'],
+    nav: ['Seznam', 'Recepty', 'Zásoby', 'Nastavení'],
     toBuy: 'Koupit', next: 'Brzy na řadě', nothing: 'Nic nedochází.',
     emptyList: 'Seznam je prázdný. Napiš nahoru, co chceš koupit, nebo si v Nastavení načti ukázková data.',
     manual: 'Přidáno ručně', toList: 'Na seznam', offList: 'Ze seznamu', boughtAria: 'Koupeno: ',
-    pill: { out: 'Došlo', due: 'Dochází', soon: 'Brzy', ok: 'OK', manual: 'Ručně' },
+    pill: { out: 'Došlo', due: 'Dochází', soon: 'Brzy', ok: 'OK', manual: 'Ručně', recipe: 'Recept' },
+    recipes: 'Recepty', phRec: 'Nový recept…', noRecipes: 'Zatím žádné recepty. Napiš nahoru název receptu a přidej k němu suroviny.',
+    ingCount: n => `${n} ${plCs(n, 'surovina', 'suroviny', 'surovin')}`, cook: 'Na seznam', cookT: n => `Na seznam: ${n}`,
+    cookP: 'Zaškrtnuté suroviny se přidají na seznam. Co podle odhadu doma máš, je odškrtnuté.', cookBtn: 'Přidat na seznam',
+    tCooked: (n, r) => `${r}: ${n} ${plCs(n, 'surovina', 'suroviny', 'surovin')} na seznamu`, forRecipe: n => `Na recept: ${n}`,
+    recName: 'Název receptu', ings: 'Suroviny', ingName: 'Surovina', ingPh: 'např. mouka', amt: 'Množství (nepovinné)', amtPh: 'např. 200 g',
+    noIngs: 'Zatím žádné suroviny.', delIng: 'Odebrat surovinu',
+    recNewNote: 'Nové suroviny se uloží jako „Bez předpovědi“. V detailu položky to jde změnit.',
+    askDelRec: n => `Smazat recept „${n}“? Suroviny zůstanou v zásobách.`,
+    demoRec: [['Palačinky', [[0, '0,5 l'], [2, '2 ks'], ['Hladká mouka', '250 g'], [12, '']]],
+      ['Těstoviny s rajčaty', [[11, '500 g'], [9, '4 ks'], ['Česnek', '2 stroužky'], ['Parmazán', '50 g']]]],
     stock: 'Zásoby', noItems: 'Zatím žádné položky.', bought: 'Koupeno', ranOut: 'Došlo',
     dOut: r => `Došlo ${r}`, dDue: r => `Podle odhadu už mělo dojít (${r})`, dSoon: r => `Dojde ${r}`,
     dOk: (d, r) => `Vydrží asi do ${d} (${r})`, dBought: r => `Koupeno ${r}, odhad po dalším nákupu`, dNone: 'Zatím bez historie', noFc: 'Bez předpovědi', dNoFc: r => `Bez předpovědi · koupeno ${r}`,
@@ -245,11 +258,21 @@ const T = {
   },
   en: {
     title: 'Shopping list', short: 'Shopping', add: 'Add', phList: 'Add to list…', phStock: 'New pantry item…', itemName: 'Item name',
-    nav: ['List', 'Pantry', 'Settings'],
+    nav: ['List', 'Recipes', 'Pantry', 'Settings'],
     toBuy: 'To buy', next: 'Coming up', nothing: 'Nothing is running low.',
     emptyList: 'Your list is empty. Type what you need above, or load sample data in Settings.',
     manual: 'Added manually', toList: 'Add to list', offList: 'Remove from list', boughtAria: 'Bought: ',
-    pill: { out: 'Out', due: 'Running out', soon: 'Soon', ok: 'OK', manual: 'Manual' },
+    pill: { out: 'Out', due: 'Running out', soon: 'Soon', ok: 'OK', manual: 'Manual', recipe: 'Recipe' },
+    recipes: 'Recipes', phRec: 'New recipe…', noRecipes: 'No recipes yet. Type a recipe name above and add its ingredients.',
+    ingCount: n => `${n} ${plEn(n, 'ingredient', 'ingredients')}`, cook: 'Add to list', cookT: n => `Add to list: ${n}`,
+    cookP: 'Ticked ingredients go on your list. Items the forecast says you have at home are unticked.', cookBtn: 'Add to list',
+    tCooked: (n, r) => `${r}: ${n} ${plEn(n, 'ingredient', 'ingredients')} on the list`, forRecipe: n => `For recipe: ${n}`,
+    recName: 'Recipe name', ings: 'Ingredients', ingName: 'Ingredient', ingPh: 'e.g. flour', amt: 'Amount (optional)', amtPh: 'e.g. 200 g',
+    noIngs: 'No ingredients yet.', delIng: 'Remove ingredient',
+    recNewNote: 'New ingredients are saved with “No forecast”. You can change that in the item’s details.',
+    askDelRec: n => `Delete recipe “${n}”? The ingredients stay in your pantry.`,
+    demoRec: [['Pancakes', [[0, '500 ml'], [2, '2'], ['Flour', '250 g'], [12, '']]],
+      ['Pasta with tomatoes', [[11, '500 g'], [9, '4'], ['Garlic', '2 cloves'], ['Parmesan', '50 g']]]],
     stock: 'Pantry', noItems: 'No items yet.', bought: 'Bought', ranOut: 'Ran out',
     dOut: r => `Ran out ${r}`, dDue: r => `Should have run out by now (${r})`, dSoon: r => `Runs out ${r}`,
     dOk: (d, r) => `Should last until ${d} (${r})`, dBought: r => `Bought ${r}, estimate after the next purchase`, dNone: 'No history yet', noFc: 'No forecast', dNoFc: r => `No forecast · bought ${r}`,
@@ -297,7 +320,7 @@ const lang = () => T[settings.lang] ? settings.lang : autoLang();
 // ================= Data =================
 // Každá položka je jeden dokument: {name, unit, cat, onList, events:[...]}
 const LKEY = 'nakupy.v2';
-let items = [], settings = { horizon: 3 }, db = null, local = false, view = 'list';
+let items = [], recipes = [], settings = { horizon: 3 }, db = null, local = false, view = 'list';
 const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -324,7 +347,7 @@ const GUESS = [
   ['mrazene', 'mrazen zmrzlin pizza hranolk nanuk frozen ice fries'],
   ['konzervy', 'konzerv tunak kukuric protlak sardink pastik fazole cizrn canned tuna corn beans chickpea sardine'],
   ['pecivo', 'chleb rohlik baget housk pecivo kobli toust croissant vanock buchta veka kaiser bread roll baguette bun toast bagel muffin'],
-  ['chlazene', 'mlek mleko jogurt syr maslo smetan tvaroh vejce sunk salam park klobas kefir podmasl mozzarel eidam niva lucin cottage pomazank ricott mascarpon milk yogurt yoghurt cheese butter cream egg ham salami sausage'],
+  ['chlazene', 'mlek mleko jogurt syr maslo smetan tvaroh vejce sunk salam park klobas kefir podmasl mozzarel eidam niva lucin cottage pomazank ricott mascarpon parmaz milk parmesan yogurt yoghurt cheese butter cream egg ham salami sausage'],
   ['maso', 'maso kure kurec veprov hovez mlete rizek prsa stehn ryb losos krut slanin meat chicken pork beef mince steak fish salmon turkey bacon'],
   ['ovoce', 'banan jablk hrusk pomeranc citron mandarin hrozn jahod boruvk malin kiwi ananas meloun broskv svestk avokad limet ovoc grep mango apple pear orange lemon tangerine grape strawberr blueberr raspberr pineapple melon peach plum avocado lime fruit'],
   ['zelenina', 'rajc okurk paprik mrkev cibul cesnek brambor salat zeli kvetak brokolic cuket zelenin petrzel redkv dyn spenat porek celer houb zampion kedluben tomato cucumber carrot onion garlic potato lettuce salad cabbage cauliflower broccoli zucchini courgette vegetable spinach leek celery mushroom'],
@@ -353,13 +376,13 @@ function setLang(l) {
 const note = t => { $('note').textContent = t || ''; $('note').hidden = !t; };
 
 function saveLocal() {
-  try { localStorage.setItem(LKEY, JSON.stringify({ items, settings })); } catch (e) { note(L().saveFail); }
+  try { localStorage.setItem(LKEY, JSON.stringify({ items, settings, recipes })); } catch (e) { note(L().saveFail); }
 }
 const queues = {};
-function persist(id, body) { // body null = smazat
+function persist(id, body, coll = 'items') { // body null = smazat
   if (local) return saveLocal();
-  const ref = db.doc('items/' + id);
-  queues[id] = (queues[id] || Promise.resolve())
+  const ref = db.doc(coll + '/' + id), k = coll + '/' + id;
+  queues[k] = (queues[k] || Promise.resolve())
     .then(() => body ? ref.set(body) : ref.delete())
     .catch(e => note(e && e.code === 'quota_exceeded' ? L().quota : L().writeFail));
 }
@@ -371,6 +394,24 @@ function put(it) { // it = celá položka s id, nebo {id, _del:true}
     const { id, ...body } = it; persist(id, clone(body));
   }
   render();
+}
+function putRec(rc) { // recept s id, nebo {id, _del:true}
+  const i = recipes.findIndex(x => x.id === rc.id);
+  if (rc._del) { if (i >= 0) recipes.splice(i, 1); persist(rc.id, null, 'recipes'); }
+  else { if (i >= 0) recipes[i] = rc; else recipes.push(rc); const { id, ...body } = rc; persist(id, clone(body), 'recipes'); }
+  render();
+}
+function replaceRecipes(list) {
+  for (const rc of [...recipes]) putRec({ id: rc.id, _del: true });
+  for (const rc of list) putRec(rc);
+}
+const recOf = it => it.why && recipes.find(r => r.id === it.why);
+const ingsOf = rc => (rc.ings || []).filter(g => byId(g.item));
+function whyText(it) {
+  const rc = recOf(it);
+  if (!rc) return L().manual;
+  const g = (rc.ings || []).find(x => x.item === it.id);
+  return L().forRecipe(rc.name) + (g && g.amt ? ' · ' + g.amt : '');
 }
 function saveSettings() {
   if (local) return saveLocal();
@@ -384,6 +425,11 @@ function change(msg, id, fn) {
   const after = fn(clone(before));
   put(after || { id, _del: true });
   toast(msg, L().undo, () => put(before || { id, _del: true }));
+}
+function changeMany(msg, ids, fn) {
+  const befores = ids.map(id => clone(byId(id)));
+  ids.forEach((id, k) => put(fn(clone(befores[k]))));
+  toast(msg, L().undo, () => befores.forEach(b => b && put(b)));
 }
 function toast(msg, label, fn) {
   document.querySelector('.toast')?.remove();
@@ -433,13 +479,13 @@ function render() {
   document.documentElement.lang = lang();
   document.title = t.title; $('h1').textContent = t.title; $('addBtn').textContent = t.add;
   $('addInput').setAttribute('aria-label', t.itemName);
-  $('addInput').placeholder = view === 'stock' ? t.phStock : t.phList;
+  $('addInput').placeholder = view === 'stock' ? t.phStock : view === 'rec' ? t.phRec : t.phList;
   document.querySelectorAll('nav button').forEach((b, i) => { b.textContent = t.nav[i]; b.toggleAttribute('aria-current', b.dataset.v === view); });
   $('names').innerHTML = items.map(i => `<option value="${esc(i.name)}">`).join('');
-  for (const v of ['list', 'stock', 'set']) $('v-' + v).hidden = v !== view;
+  for (const v of ['list', 'rec', 'stock', 'set']) $('v-' + v).hidden = v !== view;
   $('addForm').hidden = view === 'set';
   if (!ready) return;
-  ({ list: rList, stock: rStock, set: rSet })[view]();
+  ({ list: rList, rec: rRec, stock: rStock, set: rSet })[view]();
 }
 function grouped(rows, rowFn) {
   return [...catsList(), none()].map(c => {
@@ -454,10 +500,10 @@ function rList() {
   const next = rows.filter(r => !need.includes(r) && r.p.status === 'ok' && r.p.daysLeft <= settings.horizon + 7)
     .sort((a, b) => a.p.daysLeft - b.p.daysLeft);
   const row = ({ it, p }, buy) => {
-    const manual = it.onList && !needs(p), st = manual ? 'manual' : p.status;
+    const manual = it.onList && !needs(p), st = manual ? (recOf(it) ? 'recipe' : 'manual') : p.status;
     return `<div class="row">
       ${buy ? `<button class="check" data-buy="${esc(it.id)}" aria-label="${esc(t.boughtAria + it.name)}"></button>` : ''}
-      <div class="main" data-det="${esc(it.id)}"><div class="name">${esc(it.name)}</div><div class="sub">${esc(manual ? t.manual : describe(p))}</div></div>
+      <div class="main" data-det="${esc(it.id)}"><div class="name">${esc(it.name)}</div><div class="sub">${esc(manual ? whyText(it) : describe(p))}</div></div>
       ${buy ? `<span class="pill ${st}">${esc(t.pill[st] || t.pill.manual)}</span>`
             : `<button class="btn ghost sm" data-add="${esc(it.id)}">${esc(t.toList)}</button>`}
     </div>`;
@@ -519,7 +565,9 @@ function open(html, onOk) {
     const a = e.submitter && e.submitter.value;
     if (a && a !== 'cancel' && onOk && onOk(a, f) === false) e.preventDefault();
   });
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
+  // Enter v poli nesmí odeslat formulář prvním tlačítkem (to bývá Smazat)
+  f.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
   const h = dlg.querySelector('h3'); h.tabIndex = -1; h.style.outline = 'none'; h.focus();
 }
 const btnRow = (okLabel, cls = '') => `<div class="btns"><button class="btn ghost" value="cancel" formnovalidate>${esc(L().cancel)}</button><button class="btn ${cls}" value="ok">${esc(okLabel)}</button></div>`;
@@ -537,7 +585,7 @@ function buyDlg(id) {
     (a, f) => {
       const q = parseFloat(String(f.q.value).replace(',', '.'));
       if (!(q > 0) || !f.d.value) return false;
-      change(t.tBought(it.name), id, c => { addEv(c, 'buy', f.d.value, q); c.onList = false; return c; });
+      change(t.tBought(it.name), id, c => { addEv(c, 'buy', f.d.value, q); c.onList = false; delete c.why; return c; });
     });
 }
 function outDlg(id) {
@@ -575,7 +623,7 @@ function detDlg(id) {
       if (a === 'delete') { change(t.tDeleted(it.name), id, () => null); return; }
       const name = f.nm.value.trim(), clash = name && byName(name);
       if (!name || (clash && clash.id !== id)) { f.nm.setCustomValidity(t.badName); f.nm.reportValidity(); return false; }
-      const c = clone(it); c.name = name; c.unit = f.un.value.trim(); c.cat = f.ct.value; if (f.nf.checked) c.noFc = true; else delete c.noFc; if (a === 'toggle') c.onList = !c.onList;
+      const c = clone(it); c.name = name; c.unit = f.un.value.trim(); c.cat = f.ct.value; if (f.nf.checked) c.noFc = true; else delete c.noFc; if (a === 'toggle') { c.onList = !c.onList; delete c.why; }
       put(c);
     });
   dlg.querySelector('#nm').addEventListener('input', e => e.target.setCustomValidity(''));
@@ -598,15 +646,91 @@ function importDlg() {
       if (T[st.lang]) settings.lang = st.lang;
       if (Array.isArray(st.cats)) settings.cats = st.cats.filter(c => c && c.id && c.name).map(c => ({ id: String(c.id), name: String(c.name) }));
       saveSettings();
-      replaceAll(s.items.map(i => ({ id: uid(), name: String(i.name || '?'), unit: String(i.unit || ''), onList: !!i.onList, ...(i.noFc ? { noFc: true } : {}), ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
+      replaceAll(s.items.map(i => ({ id: typeof i.id === 'string' && i.id ? i.id : uid(), name: String(i.name || '?'), ...(i.why ? { why: String(i.why) } : {}), unit: String(i.unit || ''), onList: !!i.onList, ...(i.noFc ? { noFc: true } : {}), ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
         events: (i.events || []).filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date) && (e.type === 'buy' || e.type === 'empty'))
           .map((e, k) => e.type === 'buy' ? { type: 'buy', date: e.date, qty: Number(e.qty) || 1, ts: Number(e.ts) || k } : { type: 'empty', date: e.date, ts: Number(e.ts) || k }) })));
+      replaceRecipes((Array.isArray(s.recipes) ? s.recipes : []).map(rc => ({ id: String(rc.id || uid()), name: String(rc.name || '?'),
+        ings: (rc.ings || []).filter(g => g && byId(String(g.item))).map(g => ({ item: String(g.item), ...(g.amt ? { amt: String(g.amt) } : {}) })) })));
     });
   dlg.querySelector('#bk').addEventListener('input', e => e.target.setCustomValidity(''));
 }
 function replaceAll(list) {
   for (const it of [...items]) put({ id: it.id, _del: true });
   for (const it of list) put(it);
+}
+
+// ================= Recepty =================
+function rRec() {
+  const t = L();
+  const list = [...recipes].sort((a, b) => a.name.localeCompare(b.name, lang()));
+  $('v-rec').innerHTML = `<h2>${esc(t.recipes)}</h2><div class="card">` + (list.length ? list.map(rc => {
+    const gs = ingsOf(rc);
+    return `<div class="row"><div class="main" data-rdet="${esc(rc.id)}"><div class="name">${esc(rc.name)}</div>
+      <div class="sub">${esc(t.ingCount(gs.length) + (gs.length ? ': ' + gs.map(g => byId(g.item).name).join(', ') : ''))}</div></div>
+      <button class="btn sm" data-rcook="${esc(rc.id)}"${gs.length ? '' : ' disabled'}>${esc(t.cook)}</button></div>`;
+  }).join('') : `<p class="empty">${esc(t.noRecipes)}</p>`) + '</div>';
+}
+function recDlg(id, isNew) {
+  const t = L(), cur = () => recipes.find(r => r.id === id);
+  const rc = cur(); if (!rc) return;
+  open(`<h3>${esc(rc.name)}</h3>
+    <label for="rn">${esc(t.recName)}</label><input id="rn" name="rn" value="${esc(rc.name)}">
+    <label>${esc(t.ings)}</label><div class="hist" id="ingList"></div>
+    <label for="ig">${esc(t.ingName)}</label><input id="ig" list="names" placeholder="${esc(t.ingPh)}" autocomplete="off" enterkeyhint="next">
+    <label for="ia">${esc(t.amt)}</label>
+    <div class="catrow" style="margin-top:0"><input id="ia" placeholder="${esc(t.amtPh)}" autocomplete="off" enterkeyhint="done">
+      <button type="button" class="btn" id="igAdd">${esc(t.add)}</button></div>
+    <p class="sub">${esc(t.recNewNote)}</p>
+    <div class="btns"><button class="btn danger" value="delete" formnovalidate>${esc(t.del)}</button>
+      <button class="btn" value="save">${esc(t.done)}</button></div>`,
+    (a, f) => {
+      const r = cur(); if (!r) return;
+      if (a === 'delete') {
+        ask(t.askDelRec(r.name), t.del).then(ok => ok ? putRec({ id, _del: true }) : recDlg(id));
+        return false;
+      }
+      const name = f.rn.value.trim();
+      if (name && name !== r.name) putRec({ ...clone(r), name });
+    });
+  const drawIngs = () => {
+    const r = cur(), gs = r ? ingsOf(r) : [];
+    $('ingList').innerHTML = gs.length ? gs.map(g => `<div class="row"><div class="main">${esc(byId(g.item).name)}${g.amt ? ` <span class="sub">· ${esc(g.amt)}</span>` : ''}</div>
+      <button type="button" class="x" data-ingdel="${esc(g.item)}" aria-label="${esc(t.delIng)}">×</button></div>`).join('') : `<p class="empty">${esc(t.noIngs)}</p>`;
+  };
+  const addIng = () => {
+    const n = $('ig').value.trim(); if (!n) return $('ig').focus();
+    let it = byName(n);
+    if (!it) { it = { id: uid(), name: n, unit: '', cat: guess(n), noFc: true, onList: false, events: [] }; put(it); }
+    const r = clone(cur()), amt = $('ia').value.trim();
+    r.ings = (r.ings || []).filter(g => g.item !== it.id);
+    r.ings.push({ item: it.id, ...(amt ? { amt } : {}) });
+    putRec(r); $('ig').value = ''; $('ia').value = ''; drawIngs(); $('ig').focus();
+  };
+  $('igAdd').onclick = addIng;
+  $('rn').addEventListener('keydown', e => { if (e.key === 'Enter') $('ig').focus(); });
+  $('ig').addEventListener('keydown', e => { if (e.key === 'Enter') $('ia').focus(); });
+  $('ia').addEventListener('keydown', e => { if (e.key === 'Enter') addIng(); });
+  $('ingList').addEventListener('click', e => {
+    const b = e.target.closest('[data-ingdel]'); if (!b) return;
+    const r = clone(cur()); r.ings = (r.ings || []).filter(g => g.item !== b.dataset.ingdel); putRec(r); drawIngs();
+  });
+  drawIngs();
+  if (isNew) $('ig').focus();
+}
+function cookDlg(id) {
+  const rc = recipes.find(r => r.id === id), t = L(); if (!rc) return;
+  const gs = ingsOf(rc);
+  open(`<h3>${esc(t.cookT(rc.name))}</h3><p class="sub">${esc(t.cookP)}</p>
+    ${gs.map(g => {
+      const it = byId(g.item), p = pred(it), on = it.onList || needs(p) || p.status !== 'ok';
+      return `<label class="chk"><input type="checkbox" name="g" value="${esc(it.id)}"${on ? ' checked' : ''}><span>${esc(it.name + (g.amt ? ' · ' + g.amt : ''))}<small>${esc(it.onList && !needs(p) ? whyText(it) : describe(p))}</small></span></label>`;
+    }).join('')}
+    ${btnRow(t.cookBtn)}`,
+    (a, f) => {
+      const ids = [...f.querySelectorAll('input[name=g]:checked')].map(x => x.value);
+      if (!ids.length) return;
+      changeMany(t.tCooked(ids.length, rc.name), ids, c => { if (!c.onList) { c.onList = true; c.why = rc.id; } return c; });
+    });
 }
 
 // ================= Ukázková data =================
@@ -628,7 +752,10 @@ function demo() {
     }
     out.push({ id: uid(), name, unit: t.demoUnits[u], cat: guess(name), onList: false, events });
   });
-  return out;
+  const extra = n => { const it = { id: uid(), name: n, unit: '', cat: guess(n), noFc: true, onList: false, events: [] }; out.push(it); return it.id; };
+  const recs = t.demoRec.map(([name, ings]) => ({ id: uid(), name,
+    ings: ings.map(([w, amt]) => ({ item: typeof w === 'number' ? out[w].id : extra(w), ...(amt ? { amt } : {}) })) }));
+  return { items: out, recipes: recs };
 }
 
 // ================= Ovládání =================
@@ -639,6 +766,13 @@ $('addForm').addEventListener('submit', e => {
   e.preventDefault();
   const inp = $('addInput'), name = inp.value.trim();
   if (!name || !ready) return;
+  if (view === 'rec') {
+    inp.value = '';
+    const exR = recipes.find(rc => rc.name.toLowerCase() === name.toLowerCase());
+    if (exR) return recDlg(exR.id);
+    const rc = { id: uid(), name, ings: [] };
+    putRec(rc); return recDlg(rc.id, true);
+  }
   const ex = byName(name);
   const it = ex ? clone(ex) : { id: uid(), name, unit: '', cat: guess(name), onList: false, events: [] };
   if (view !== 'stock') it.onList = true;
@@ -666,6 +800,8 @@ document.querySelector('main').addEventListener('click', async e => {
     if (again && !again.disabled) again.focus();
     return;
   }
+  const rb = e.target.closest('[data-rcook],[data-rdet]');
+  if (rb) return rb.dataset.rcook ? cookDlg(rb.dataset.rcook) : recDlg(rb.dataset.rdet);
   const el = e.target.closest('[data-buy],[data-out],[data-det],[data-add]');
   if (el) {
     if (el.dataset.buy) return buyDlg(el.dataset.buy);
@@ -675,13 +811,13 @@ document.querySelector('main').addEventListener('click', async e => {
   }
   const id = e.target.id;
   if (id === 'copyBtn') {
-    const txt = JSON.stringify({ items: items.map(({ id, ...r }) => r), settings });
+    const txt = JSON.stringify({ items, settings, recipes });
     try { await navigator.clipboard.writeText(txt); note(t.copied); }
     catch (err) { open(`<h3>${esc(t.backupT)}</h3><label for="bk">${esc(t.selectCopy)}</label><textarea id="bk" rows="8" readonly>${esc(txt)}</textarea><div class="btns"><button class="btn" value="cancel">${esc(t.done)}</button></div>`); }
   }
   if (id === 'impBtn') importDlg();
-  if (id === 'demoBtn' && (!items.length || await ask(t.askDemo, t.replace))) { replaceAll(demo()); view = 'list'; render(); }
-  if (id === 'wipeBtn' && await ask(t.askWipe, t.wipe)) replaceAll([]);
+  if (id === 'demoBtn' && (!items.length || await ask(t.askDemo, t.replace))) { const dm = demo(); replaceAll(dm.items); replaceRecipes(dm.recipes); view = 'list'; render(); }
+  if (id === 'wipeBtn' && await ask(t.askWipe, t.wipe)) { replaceAll([]); replaceRecipes([]); }
 });
 document.querySelector('main').addEventListener('submit', e => {
   if (e.target.id !== 'catAdd') return;
@@ -706,7 +842,7 @@ document.querySelector('main').addEventListener('change', e => {
 // ================= Start =================
 function useLocal() {
   local = true;
-  try { const s = JSON.parse(localStorage.getItem(LKEY)); if (s && Array.isArray(s.items)) { items = s.items; settings = { horizon: 3, ...s.settings }; } } catch (e) { }
+  try { const s = JSON.parse(localStorage.getItem(LKEY)); if (s && Array.isArray(s.items)) { items = s.items; recipes = Array.isArray(s.recipes) ? s.recipes : []; settings = { horizon: 3, ...s.settings }; } } catch (e) { }
   ready = true; render();
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 }
@@ -721,6 +857,7 @@ async function boot() {
     if (!s.metadata.fromCache) { clearTimeout(timer); note(''); }
     ready = true; render();
   }, () => { clearTimeout(timer); note(L().lost); });
+  db.collection('recipes').onSnapshot(s => { recipes = s.docs.map(x => ({ ...clone(x.data()), id: x.id })); render(); }, () => { });
   db.doc('config/settings').onSnapshot(s => {
     if (s.exists) { settings = { horizon: 3, ...s.data() }; render(); }
   }, () => { });
