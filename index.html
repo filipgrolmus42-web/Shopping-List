@@ -53,7 +53,10 @@ h2{font-size:14px;color:var(--muted);margin:22px 4px 8px;font-weight:700}
 .check:active{background:var(--accSoft);border-color:var(--acc)}
 .pill{font-size:13px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;flex:none}
 .out,.due{background:var(--outSoft);color:var(--out)}.soon{background:var(--soonSoft);color:var(--soon)}
-.ok{background:var(--accSoft);color:var(--acc)}.manual,.recipe{background:var(--soft);color:var(--muted)}
+.ok{background:var(--accSoft);color:var(--acc)}.manual{background:var(--soft);color:var(--muted)}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tag{font-size:13px;font-weight:700;line-height:1.35;padding:3px 10px;border-radius:9px;background:var(--accSoft);color:var(--acc);overflow-wrap:anywhere}
+.row.rec .check{border-color:var(--acc)}
 .bar{height:5px;background:var(--soft);border-radius:3px;margin-top:7px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--acc)}
 .bar.soon i{background:var(--soon)}.bar.due i,.bar.out i{background:var(--out)}
@@ -205,7 +208,7 @@ const T = {
     toBuy: 'Koupit', next: 'Brzy na řadě', nothing: 'Nic nedochází.',
     emptyList: 'Seznam je prázdný. Napiš nahoru, co chceš koupit, nebo si v Nastavení načti ukázková data.',
     manual: 'Přidáno ručně', toList: 'Na seznam', offList: 'Ze seznamu', boughtAria: 'Koupeno: ',
-    pill: { out: 'Došlo', due: 'Dochází', soon: 'Brzy', ok: 'OK', manual: 'Ručně', recipe: 'Recept' },
+    pill: { out: 'Došlo', due: 'Dochází', soon: 'Brzy', ok: 'OK', manual: 'Ručně' },
     recipes: 'Recepty', phRec: 'Nový recept…', noRecipes: 'Zatím žádné recepty. Napiš nahoru název receptu a přidej k němu suroviny.',
     ingCount: n => `${n} ${plCs(n, 'surovina', 'suroviny', 'surovin')}`, cook: 'Na seznam', cookT: n => `Na seznam: ${n}`,
     cookP: 'Zaškrtnuté suroviny se přidají na seznam. Co podle odhadu doma máš, je odškrtnuté.', cookBtn: 'Přidat na seznam',
@@ -262,7 +265,7 @@ const T = {
     toBuy: 'To buy', next: 'Coming up', nothing: 'Nothing is running low.',
     emptyList: 'Your list is empty. Type what you need above, or load sample data in Settings.',
     manual: 'Added manually', toList: 'Add to list', offList: 'Remove from list', boughtAria: 'Bought: ',
-    pill: { out: 'Out', due: 'Running out', soon: 'Soon', ok: 'OK', manual: 'Manual', recipe: 'Recipe' },
+    pill: { out: 'Out', due: 'Running out', soon: 'Soon', ok: 'OK', manual: 'Manual' },
     recipes: 'Recipes', phRec: 'New recipe…', noRecipes: 'No recipes yet. Type a recipe name above and add its ingredients.',
     ingCount: n => `${n} ${plEn(n, 'ingredient', 'ingredients')}`, cook: 'Add to list', cookT: n => `Add to list: ${n}`,
     cookP: 'Ticked ingredients go on your list. Items the forecast says you have at home are unticked.', cookBtn: 'Add to list',
@@ -405,13 +408,14 @@ function replaceRecipes(list) {
   for (const rc of [...recipes]) putRec({ id: rc.id, _del: true });
   for (const rc of list) putRec(rc);
 }
-const recOf = it => it.why && recipes.find(r => r.id === it.why);
+// it.why = id receptu nebo pole id (položka může být na seznamu kvůli více receptům)
+const whyIds = it => [].concat(it.why || []);
+const recsOf = it => whyIds(it).map(id => recipes.find(r => r.id === id)).filter(Boolean);
+const recLabel = (rc, it) => { const g = (rc.ings || []).find(x => x.item === it.id); return rc.name + (g && g.amt ? ' · ' + g.amt : ''); };
 const ingsOf = rc => (rc.ings || []).filter(g => byId(g.item));
 function whyText(it) {
-  const rc = recOf(it);
-  if (!rc) return L().manual;
-  const g = (rc.ings || []).find(x => x.item === it.id);
-  return L().forRecipe(rc.name) + (g && g.amt ? ' · ' + g.amt : '');
+  const rs = recsOf(it);
+  return rs.length ? L().forRecipe(rs.map(rc => recLabel(rc, it)).join(', ')) : L().manual;
 }
 function saveSettings() {
   if (local) return saveLocal();
@@ -500,11 +504,13 @@ function rList() {
   const next = rows.filter(r => !need.includes(r) && r.p.status === 'ok' && r.p.daysLeft <= settings.horizon + 7)
     .sort((a, b) => a.p.daysLeft - b.p.daysLeft);
   const row = ({ it, p }, buy) => {
-    const manual = it.onList && !needs(p), st = manual ? (recOf(it) ? 'recipe' : 'manual') : p.status;
-    return `<div class="row">
+    const manual = it.onList && !needs(p), st = manual ? 'manual' : p.status;
+    const recs = it.onList ? recsOf(it) : [], onlyRec = manual && recs.length > 0;
+    return `<div class="row${recs.length ? ' rec' : ''}">
       ${buy ? `<button class="check" data-buy="${esc(it.id)}" aria-label="${esc(t.boughtAria + it.name)}"></button>` : ''}
-      <div class="main" data-det="${esc(it.id)}"><div class="name">${esc(it.name)}</div><div class="sub">${esc(manual ? whyText(it) : describe(p))}</div></div>
-      ${buy ? `<span class="pill ${st}">${esc(t.pill[st] || t.pill.manual)}</span>`
+      <div class="main" data-det="${esc(it.id)}"><div class="name">${esc(it.name)}</div>${onlyRec ? '' : `<div class="sub">${esc(manual ? t.manual : describe(p))}</div>`}
+        ${recs.length ? `<div class="tags">${recs.map(rc => `<span class="tag" aria-label="${esc(t.forRecipe(recLabel(rc, it)))}">${esc(recLabel(rc, it))}</span>`).join('')}</div>` : ''}</div>
+      ${buy ? (onlyRec ? '' : `<span class="pill ${st}">${esc(t.pill[st] || t.pill.manual)}</span>`)
             : `<button class="btn ghost sm" data-add="${esc(it.id)}">${esc(t.toList)}</button>`}
     </div>`;
   };
@@ -646,7 +652,7 @@ function importDlg() {
       if (T[st.lang]) settings.lang = st.lang;
       if (Array.isArray(st.cats)) settings.cats = st.cats.filter(c => c && c.id && c.name).map(c => ({ id: String(c.id), name: String(c.name) }));
       saveSettings();
-      replaceAll(s.items.map(i => ({ id: typeof i.id === 'string' && i.id ? i.id : uid(), name: String(i.name || '?'), ...(i.why ? { why: String(i.why) } : {}), unit: String(i.unit || ''), onList: !!i.onList, ...(i.noFc ? { noFc: true } : {}), ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
+      replaceAll(s.items.map(i => ({ id: typeof i.id === 'string' && i.id ? i.id : uid(), name: String(i.name || '?'), ...(i.why ? { why: [].concat(i.why).map(String) } : {}), unit: String(i.unit || ''), onList: !!i.onList, ...(i.noFc ? { noFc: true } : {}), ...(i.cat !== undefined ? { cat: String(i.cat) } : {}),
         events: (i.events || []).filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date) && (e.type === 'buy' || e.type === 'empty'))
           .map((e, k) => e.type === 'buy' ? { type: 'buy', date: e.date, qty: Number(e.qty) || 1, ts: Number(e.ts) || k } : { type: 'empty', date: e.date, ts: Number(e.ts) || k }) })));
       replaceRecipes((Array.isArray(s.recipes) ? s.recipes : []).map(rc => ({ id: String(rc.id || uid()), name: String(rc.name || '?'),
@@ -729,7 +735,7 @@ function cookDlg(id) {
     (a, f) => {
       const ids = [...f.querySelectorAll('input[name=g]:checked')].map(x => x.value);
       if (!ids.length) return;
-      changeMany(t.tCooked(ids.length, rc.name), ids, c => { if (!c.onList) { c.onList = true; c.why = rc.id; } return c; });
+      changeMany(t.tCooked(ids.length, rc.name), ids, c => { const w = c.onList ? whyIds(c) : []; c.onList = true; c.why = [...new Set([...w, rc.id])]; return c; });
     });
 }
 
